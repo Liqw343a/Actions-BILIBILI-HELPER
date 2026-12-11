@@ -11,6 +11,8 @@ public class Verify {
     private static String userId = "";
     private static String sessData = "";
     private static String biliJct = "";
+    /** B 站 buvid3，携带后接口风控概率显著降低 */
+    private static String buvid3 = "";
 
     public Verify() {
 
@@ -52,7 +54,16 @@ public class Verify {
         return biliJct;
     }
 
+    public void setBuvid3(String buvid) {
+        Verify.buvid3 = buvid;
+    }
+
+    public String getBuvid3() {
+        return buvid3;
+    }
+
     public String getVerify() {
-        return "bili_jct=" + getBiliJct() + ";SESSDATA=" + getSessData() + ";DedeUserID=" + getUserId() + ";";
+        return "bili_jct=" + getBiliJct() + ";SESSDATA=" + getSessData() + ";DedeUserID=" + getUserId() + ";"
+                + (buvid3.isEmpty() ? "" : "buvid3=" + buvid3 + ";");
     }
 }

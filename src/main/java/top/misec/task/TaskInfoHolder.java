@@ -47,6 +47,10 @@ public class TaskInfoHolder {
      */
     public static int expConfirm() {
         JsonObject resultJson = HttpUtil.doGet(ApiList.needCoinNew);
+        if (resultJson == null || !resultJson.has("data") || !resultJson.get("data").isJsonPrimitive()) {
+            log.warn("获取今日投币数失败，按 0 计算");
+            return 0;
+        }
         int getCoinExp = resultJson.get("data").getAsInt();
         return getCoinExp / 10;
     }

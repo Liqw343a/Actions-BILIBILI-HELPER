@@ -1,6 +1,7 @@
 package top.misec.task;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import top.misec.apiquery.ApiList;
@@ -31,8 +32,14 @@ public class UserCheck implements Task {
         } else {
             userJson = HttpUtil.doGet(ApiList.LOGIN);
             //判断Cookies是否有效
-            if (userJson.get(STATUS_CODE_STR).getAsInt() == 0
-                    && userJson.get("data").getAsJsonObject().get("isLogin").getAsBoolean()) {
+            boolean isLogin = false;
+            if (userJson != null && userJson.has(STATUS_CODE_STR)
+                    && userJson.get(STATUS_CODE_STR).getAsInt() == 0
+                    && userJson.has("data") && userJson.get("data").isJsonObject()) {
+                JsonElement loginElement = userJson.get("data").getAsJsonObject().get("isLogin");
+                isLogin = loginElement != null && !loginElement.isJsonNull() && loginElement.getAsBoolean();
+            }
+            if (isLogin) {
                 userInfo = new Gson().fromJson(userJson
                         .getAsJsonObject("data"), Data.class);
                 log.info("Cookies有效，登录成功");
@@ -41,8 +48,10 @@ public class UserCheck implements Task {
                 log.warn("Cookies可能失效了,请仔细检查Github Secrets中DEDEUSERID SESSDATA BILI_JCT三项的值是否正确、过期");
             }
 
-            log.info("用户名称: {}", HelpUtil.userNameEncode(userInfo.getUname()));
-            log.info("硬币余额: " + userInfo.getMoney());
+            if (userInfo != null) {
+                log.info("用户名称: {}", HelpUtil.userNameEncode(userInfo.getUname()));
+                log.info("硬币余额: " + userInfo.getMoney());
+            }
         }
 
     }

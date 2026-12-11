@@ -1,6 +1,7 @@
 package top.misec.task;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import top.misec.config.Config;
@@ -39,6 +40,10 @@ public class GiveGift implements Task {
             long nowTime = System.currentTimeMillis() / 1000;
             /* 获得礼物列表 */
             JsonArray jsonArray = xliveGiftBagList();
+            if (jsonArray == null || jsonArray.size() == 0) {
+                log.info("礼物背包为空或直播接口不可用，跳过赠送过期礼物");
+                return;
+            }
             /* 判断是否有过期礼物出现 */
             boolean flag = true;
             for (Object object : jsonArray) {
@@ -138,9 +143,19 @@ public class GiveGift implements Task {
      * @Time 2020-10-13
      */
     public JsonArray xliveGiftBagList() {
-        return HttpUtil.doGet("https://api.live.bilibili.com/xlive/web-room/v1/gift/bag_list")
-                .get("data").getAsJsonObject()
-                .get("list").getAsJsonArray();
+        JsonObject result = HttpUtil.doGet("https://api.live.bilibili.com/xlive/web-room/v1/gift/bag_list");
+        if (result == null) {
+            return null;
+        }
+        JsonElement dataElement = result.get("data");
+        if (dataElement == null || !dataElement.isJsonObject()) {
+            return null;
+        }
+        JsonElement listElement = dataElement.getAsJsonObject().get("list");
+        if (listElement == null || !listElement.isJsonArray()) {
+            return null;
+        }
+        return listElement.getAsJsonArray();
     }
 
     /**

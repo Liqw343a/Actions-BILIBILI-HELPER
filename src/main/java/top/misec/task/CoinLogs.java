@@ -15,10 +15,24 @@ public class CoinLogs implements Task {
     @Override
     public void run() {
         JsonObject jsonObject = HttpUtil.doGet(ApiList.getCionLog);
-        if (jsonObject.get("code").getAsInt() == 0) {
+        if (jsonObject == null || !jsonObject.has("code") || jsonObject.get("code").getAsInt() != 0) {
+            log.info("硬币记录查询失败，跳过统计");
+            return;
+        }
+        {
             JsonObject data = jsonObject.getAsJsonObject("data");
-            log.info("最近一周共计{}条硬币记录", data.get("count").getAsInt());
-            JsonArray coinList = data.getAsJsonArray("list");
+            if (data == null) {
+                return;
+            }
+            JsonElement countElement = data.get("count");
+            log.info("最近一周共计{}条硬币记录",
+                    countElement == null || countElement.isJsonNull() ? 0 : countElement.getAsInt());
+            JsonElement listElement = data.get("list");
+            JsonArray coinList = (listElement != null && listElement.isJsonArray())
+                    ? listElement.getAsJsonArray() : null;
+            if (coinList == null) {
+                return;
+            }
 
             double income = 0.0;
             double expend = 0.0;

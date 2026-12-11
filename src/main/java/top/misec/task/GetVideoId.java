@@ -4,6 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import lombok.Data;
+import lombok.extern.slf4j.Slf4j;
+import java.util.Arrays;
 import lombok.extern.log4j.Log4j2;
 import top.misec.apiquery.ApiList;
 import top.misec.login.Verify;
@@ -20,15 +22,31 @@ import java.util.concurrent.ArrayBlockingQueue;
 
 @Log4j2
 @Data
+@Slf4j
 public class GetVideoId {
+
+    /** 取视频列表全部失败时的兜底 BV 号（B 站经典视频，长期稳定存在） */
+    private static final java.util.List<String> FALLBACK_BVIDS = Arrays.asList("BV1xx411c7mD");
     private ArrayList<String> followUpVideoList;
     private ArrayList<String> rankVideoList;
     private ArrayBlockingQueue<String> followUpVideoQueue;
 
     public GetVideoId() {
-        this.followUpVideoList = queryDynamicNew();
-        this.rankVideoList = regionRanking();
-        videoUpdate("14602398");
+        this.followUpVideoList = safeQuery("动态视频列表", this::queryDynamicNew);
+        this.rankVideoList = safeQuery("排行榜视频列表", this::regionRanking);
+        try {
+            videoUpdate("14602398");
+        } catch (Exception e) {
+            // 该接口对频繁请求会返回 -799，属于锦上添花的功能，失败不影响主流程
+            log.warn("获取 UP 主投稿列表失败（接口限流或结构变更），已跳过: {}", e.getMessage());
+        }
+        if (this.followUpVideoList == null) {
+            this.followUpVideoList = new ArrayList<>();
+        }
+        if (this.rankVideoList == null || this.rankVideoList.isEmpty()) {
+            log.warn("排行榜视频列表为空，启用兜底 BV 号");
+            this.rankVideoList = new ArrayList<>(FALLBACK_BVIDS);
+        }
         if (this.followUpVideoList.size() > 0) {
             this.followUpVideoQueue = new ArrayBlockingQueue<>(followUpVideoList.size());
             this.followUpVideoQueue.addAll(followUpVideoList);
@@ -80,12 +98,25 @@ public class GetVideoId {
                 + "&from="
                 + "&platform=web";
         JsonObject jsonObject = HttpUtil.doGet(ApiList.queryDynamicNew + urlParameter);
-        JsonArray jsonArray = jsonObject.getAsJsonObject("data").getAsJsonArray("cards");
+        if (jsonObject == null) {
+            return arrayList;
+        }
+        JsonElement dataElement = jsonObject.get("data");
+        if (dataElement == null || !dataElement.isJsonObject()) {
+            return arrayList;
+        }
+        JsonArray jsonArray = dataElement.getAsJsonObject().getAsJsonArray("cards");
 
         if (jsonArray != null) {
             for (JsonElement videoInfo : jsonArray) {
                 JsonObject tempObject = videoInfo.getAsJsonObject().getAsJsonObject("desc");
-                arrayList.add(tempObject.get("bvid").getAsString());
+                if (tempObject == null) {
+                    continue;
+                }
+                JsonElement bvid = tempObject.get("bvid");
+                if (bvid != null && !bvid.isJsonNull()) {
+                    arrayList.add(bvid.getAsString());
+                }
             }
         }
         return arrayList;
@@ -105,6 +136,19 @@ public class GetVideoId {
     /**
      * 默认请求动画区，3日榜单
      */
+    /**
+     * 包装取列表类接口，接口异常时降级为空列表而不是让整个任务链崩溃
+     */
+    private ArrayList<String> safeQuery(String name, java.util.function.Supplier<ArrayList<String>> supplier) {
+        try {
+            ArrayList<String> list = supplier.get();
+            return list == null ? new ArrayList<>() : list;
+        } catch (Exception e) {
+            log.warn("获取{}失败，已跳过: {}", name, e.getMessage());
+            return new ArrayList<>();
+        }
+    }
+
     public ArrayList<String> regionRanking() {
         int rid = randomRegion();
         int day = 3;
@@ -121,8 +165,12 @@ public class GetVideoId {
         ArrayList<String> videoList = new ArrayList<>();
         String urlParam = "?rid=" + rid + "&day=" + day;
         JsonObject resultJson = HttpUtil.doGet(ApiList.getRegionRanking + urlParam);
+        if (resultJson == null) {
+            return videoList;
+        }
 
-        JsonArray jsonArray = resultJson.getAsJsonArray("data");
+        JsonElement dataElement = resultJson.get("data");
+        JsonArray jsonArray = (dataElement != null && dataElement.isJsonArray()) ? dataElement.getAsJsonArray() : null;
 
         if (jsonArray != null) {
             for (JsonElement videoInfo : jsonArray) {
@@ -135,7 +183,18 @@ public class GetVideoId {
     public void videoUpdate(String mid){
         String urlParam = "?mid=" + mid + "&ps=30&tid=0&pn=1&keyword=&order=pubdate&jsonp=jsonp";
         JsonObject resultJson = HttpUtil.doGet(ApiList.getBvidByCreate + urlParam);
-        JsonArray jsonArray=resultJson.getAsJsonObject("data").getAsJsonObject("list").getAsJsonArray("vlist");
+        if (resultJson == null) {
+            return;
+        }
+        JsonElement dataElement = resultJson.get("data");
+        if (dataElement == null || !dataElement.isJsonObject()) {
+            return;
+        }
+        JsonElement listElement = dataElement.getAsJsonObject().get("list");
+        if (listElement == null || !listElement.isJsonObject()) {
+            return;
+        }
+        JsonArray jsonArray = listElement.getAsJsonObject().getAsJsonArray("vlist");
 
         if (jsonArray != null) {
             for (JsonElement videoInfo : jsonArray) {

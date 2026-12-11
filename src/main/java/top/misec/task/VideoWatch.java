@@ -29,6 +29,10 @@ public class VideoWatch implements Task {
 
         JsonObject dailyTaskStatus = getDailyTaskStatus();
         String bvid = getVideoId.getRegionRankingVideoBvid();
+        if (dailyTaskStatus == null) {
+            log.warn("未能获取本日任务完成状态，本次跳过观看分享任务（不会重复消耗分享次数）");
+            return;
+        }
         if (!dailyTaskStatus.get("watch").getAsBoolean()) {
             watchVideo(bvid);
         } else {

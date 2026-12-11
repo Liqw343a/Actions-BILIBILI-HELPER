@@ -1,5 +1,6 @@
 package top.misec.apiquery;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import top.misec.login.Verify;
@@ -19,9 +20,16 @@ public class oftenAPI {
      */
     public static Double getCoinBalance() {
         JsonObject responseJson = HttpUtil.doGet(ApiList.getCoinBalance);
+        if (responseJson == null || !responseJson.has("code")) {
+            return 0.0;
+        }
         int responseCode = responseJson.get("code").getAsInt();
 
-        JsonObject dataObject = responseJson.get("data").getAsJsonObject();
+        JsonElement dataElement = responseJson.get("data");
+        if (dataElement == null || !dataElement.isJsonObject()) {
+            return 0.0;
+        }
+        JsonObject dataObject = dataElement.getAsJsonObject();
 
         if (responseCode == 0) {
             if (dataObject.get("money").isJsonNull()) {

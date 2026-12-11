@@ -9,6 +9,7 @@ import top.misec.login.ServerVerify;
 import top.misec.login.Verify;
 import top.misec.task.DailyTask;
 import top.misec.task.ServerPush;
+import top.misec.utils.HttpUtil;
 import top.misec.utils.VersionInfo;
 
 import java.io.IOException;
@@ -47,6 +48,8 @@ public class BiliMain {
         }
         //读取环境变量
         Verify.verifyInit(args[0], args[1], args[2]);
+        // 先获取 buvid3，降低接口风控概率
+        HttpUtil.initBuvid();
 
         if (args.length > 4) {
             ServerVerify.verifyInit(args[3], args[4]);

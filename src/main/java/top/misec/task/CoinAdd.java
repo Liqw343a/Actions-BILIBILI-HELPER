@@ -92,15 +92,19 @@ public class CoinAdd implements Task {
             addCoinOperateCount++;
             new VideoWatch().watchVideo(bvid);
             boolean flag = coinAdd(bvid, 1, Config.getInstance().getSelectLike());
+            if (!flag) {
+                log.info("投币失败，视频 bv 号: {}", bvid);
+            }
+            // 无论成功与否都要间隔，否则连续快速投币会触发 B 站风控（-403 非法访问）
+            try {
+                Random random = new Random();
+                int sleepTime = (int) ((random.nextDouble() + 0.5) * 5000);
+                log.info("投币后随机暂停{}毫秒", sleepTime);
+                Thread.sleep(sleepTime);
+            } catch (InterruptedException e) {
+                e.printStackTrace();
+            }
             if (flag) {
-                try {
-                    Random random = new Random();
-                    int sleepTime = (int) ((random.nextDouble() + 0.5) * 5000);
-                    log.info("投币后随机暂停{}毫秒", sleepTime);
-                    Thread.sleep(sleepTime);
-                } catch (InterruptedException e) {
-                    e.printStackTrace();
-                }
                 needCoins--;
             }
             if (addCoinOperateCount > 15) {

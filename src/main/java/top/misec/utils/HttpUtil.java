@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.http.Header;
 import org.apache.http.HttpEntity;
 import org.apache.http.NameValuePair;
 import org.apache.http.client.config.RequestConfig;
@@ -102,6 +103,46 @@ public class HttpUtil {
         return resultJson;
     }
 
+    /**
+     * 访问 B 站首页获取 buvid3 cookie。
+     * 缺少 buvid3 时投币、动态等接口容易触发风控（-403 非法访问 / -799 请求过于频繁）。
+     */
+    public static void initBuvid() {
+        try {
+            HttpGet httpGet = new HttpGet("https://www.bilibili.com/");
+            httpGet.setHeader("User-Agent", userAgent);
+            httpGet.setHeader("Connection", "keep-alive");
+            httpGet.setConfig(REQUEST_CONFIG);
+            CloseableHttpResponse response = null;
+            try {
+                response = HttpClients.createDefault().execute(httpGet);
+                Header[] headers = response.getAllHeaders();
+                for (Header header : headers) {
+                    if ("Set-Cookie".equalsIgnoreCase(header.getName())) {
+                        String value = header.getValue();
+                        int idx = value.indexOf("buvid3=");
+                        if (idx >= 0) {
+                            int end = value.indexOf(';', idx);
+                            String buvid = end > idx ? value.substring(idx + 7, end) : value.substring(idx + 7);
+                            if (!buvid.isEmpty()) {
+                                Verify.getInstance().setBuvid3(buvid);
+                                log.info("获取 buvid3 成功");
+                                return;
+                            }
+                        }
+                    }
+                }
+                log.warn("首页响应中未找到 buvid3");
+            } finally {
+                if (response != null) {
+                    response.close();
+                }
+            }
+        } catch (Exception e) {
+            log.warn("获取 buvid3 失败: {}", e.getMessage());
+        }
+    }
+
     public static JsonObject doGet(String url) {
         return doGet(url, new JsonObject());
     }
@@ -114,7 +155,35 @@ public class HttpUtil {
         return pJson.entrySet().parallelStream().map(HttpUtil::getNameValuePair).toArray(NameValuePair[]::new);
     }
 
+    /**
+     * GET 请求带风控重试。
+     * B 站对同一 IP 的高频请求会返回 HTML 风控页（间歇性出现），
+     * 此时退避后重试通常即可拿到正常 JSON。
+     */
     public static JsonObject doGet(String url, JsonObject pJson) {
+        int maxAttempts = 3;
+        JsonObject result = null;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            result = doGetOnce(url, pJson);
+            if (result != null && result.has("code")) {
+                return result;
+            }
+            if (attempt < maxAttempts) {
+                int wait = attempt * 1500;
+                log.warn("接口返回异常（第 {}/{} 次尝试），{} 毫秒后重试: {}", attempt, maxAttempts, wait, url);
+                try {
+                    Thread.sleep(wait);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return result == null ? new JsonObject() : result;
+                }
+            }
+        }
+        log.warn("接口多次重试仍异常，已跳过: {}", url);
+        return result == null ? new JsonObject() : result;
+    }
+
+    private static JsonObject doGetOnce(String url, JsonObject pJson) {
         // 通过址默认配置创建一个httpClient实例
         httpClient = HttpClients.createDefault();
         JsonObject resultJson = null;
@@ -125,6 +194,8 @@ public class HttpUtil {
             httpGet.setHeader("Connection", "keep-alive");
             httpGet.setHeader("User-Agent", userAgent);
             httpGet.setHeader("Cookie", verify.getVerify());
+            // B 站多数接口校验 Referer，缺失会触发风控（-352/-799）
+            httpGet.setHeader("Referer", "https://www.bilibili.com/");
             for (NameValuePair pair : getPairList(pJson)) {
                 httpGet.setHeader(pair.getName(), pair.getValue());
             }
@@ -152,7 +223,18 @@ public class HttpUtil {
             HttpEntity entity = httpResponse.getEntity();
             // 通过EntityUtils中的toString方法将结果转换为字符串
             String result = EntityUtils.toString(entity);
-            resultJson = new JsonParser().parse(result).getAsJsonObject();
+            try {
+                resultJson = new JsonParser().parse(result).getAsJsonObject();
+            } catch (Exception e) {
+                // B 站风控会返回 HTML 页面而非 JSON，降级为空对象，避免整个任务链崩溃
+                log.warn("接口返回非 JSON 内容（疑似风控拦截），已跳过: {}",
+                        result.length() > 200 ? result.substring(0, 200) : result);
+                // 降级为结构完整的对象：下游普遍按 code / message / data 取值
+                resultJson = new JsonObject();
+                resultJson.addProperty("code", -999);
+                resultJson.addProperty("message", "接口返回非 JSON 内容（疑似风控拦截）");
+                resultJson.add("data", new JsonObject());
+            }
             switch (responseStatusCode) {
                 case 200:
                     break;

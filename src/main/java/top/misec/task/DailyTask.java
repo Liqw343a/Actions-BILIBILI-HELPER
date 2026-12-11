@@ -43,14 +43,22 @@ public class DailyTask {
      */
     public static JsonObject getDailyTaskStatus() {
         JsonObject jsonObject = HttpUtil.doGet(ApiList.reward);
+        if (jsonObject == null || !jsonObject.has(STATUS_CODE_STR) || !jsonObject.has("data")) {
+            log.warn("请求本日任务完成状态失败（接口风控），状态未知");
+            return null;
+        }
         int responseCode = jsonObject.get(STATUS_CODE_STR).getAsInt();
         if (responseCode == 0) {
             log.info("请求本日任务完成状态成功");
             return jsonObject.get("data").getAsJsonObject();
         } else {
             log.debug(jsonObject.get("message").getAsString());
-            return HttpUtil.doGet(ApiList.reward).get("data").getAsJsonObject();
             //偶发性请求失败，再请求一次。
+            JsonObject retry = HttpUtil.doGet(ApiList.reward);
+            if (retry != null && retry.has("data")) {
+                return retry.get("data").getAsJsonObject();
+            }
+            return null;
         }
     }
 
@@ -60,7 +68,12 @@ public class DailyTask {
             log.debug("任务启动中");
             for (Task task : dailyTasks) {
                 log.info("------{}开始------", task.getName());
-                task.run();
+                try {
+                    task.run();
+                } catch (Exception e) {
+                    // 单个任务失败不应影响后续任务继续执行
+                    log.error("任务「{}」执行失败，已跳过: {}", task.getName(), e.toString());
+                }
                 log.info("------{}结束------\n", task.getName());
                 taskSuspend();
             }
