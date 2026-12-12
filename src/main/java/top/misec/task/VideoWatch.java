@@ -1,5 +1,6 @@
 package top.misec.task;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import top.misec.apiquery.ApiList;
@@ -33,17 +34,35 @@ public class VideoWatch implements Task {
             log.warn("未能获取本日任务完成状态，本次跳过观看分享任务（不会重复消耗分享次数）");
             return;
         }
-        if (!dailyTaskStatus.get("watch").getAsBoolean()) {
+        boolean watchDone = getTaskFlag(dailyTaskStatus, "watch");
+        boolean shareDone = getTaskFlag(dailyTaskStatus, "share");
+        if (!watchDone) {
             watchVideo(bvid);
         } else {
             log.info("本日观看视频任务已经完成了，不需要再观看视频了");
         }
 
-        if (!dailyTaskStatus.get("share").getAsBoolean()) {
+        if (!shareDone) {
             dailyAvShare(bvid);
         } else {
             log.info("本日分享视频任务已经完成了，不需要再分享视频了");
         }
+    }
+
+    /**
+     * 安全读取任务完成标记。
+     * B 站风控时接口可能返回结构不完整的 JSON，字段缺失按「未完成」处理，避免空指针。
+     */
+    private static boolean getTaskFlag(JsonObject status, String key) {
+        if (status == null) {
+            return false;
+        }
+        JsonElement element = status.get(key);
+        if (element == null || element.isJsonNull() || !element.isJsonPrimitive()) {
+            log.warn("任务状态字段 {} 缺失，按未完成处理", key);
+            return false;
+        }
+        return element.getAsBoolean();
     }
 
     @Override

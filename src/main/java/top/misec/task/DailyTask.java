@@ -1,5 +1,6 @@
 package top.misec.task;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import lombok.extern.log4j.Log4j2;
 import lombok.extern.slf4j.Slf4j;
@@ -50,7 +51,12 @@ public class DailyTask {
         int responseCode = jsonObject.get(STATUS_CODE_STR).getAsInt();
         if (responseCode == 0) {
             log.info("请求本日任务完成状态成功");
-            return jsonObject.get("data").getAsJsonObject();
+            JsonElement dataElement = jsonObject.get("data");
+            if (dataElement == null || !dataElement.isJsonObject()) {
+                log.warn("任务状态数据结构异常，按未完成处理");
+                return new JsonObject();
+            }
+            return dataElement.getAsJsonObject();
         } else {
             log.debug(jsonObject.get("message").getAsString());
             //偶发性请求失败，再请求一次。
