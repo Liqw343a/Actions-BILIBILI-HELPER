@@ -48,8 +48,6 @@ public class BiliMain {
         }
         //读取环境变量
         Verify.verifyInit(args[0], args[1], args[2]);
-        // 先获取 buvid3，降低接口风控概率
-        HttpUtil.initBuvid();
 
         if (args.length > 4) {
             ServerVerify.verifyInit(args[3], args[4]);
@@ -61,6 +59,8 @@ public class BiliMain {
         VersionInfo.printVersionInfo();
         //每日任务65经验
         Config.getInstance().configInit();
+        // 读取配置后再取 buvid3，保证该请求也使用 config.json 里配置的 UA
+        HttpUtil.initBuvid();
         if (!Boolean.TRUE.equals(Config.getInstance().getSkipDailyTask())) {
             DailyTask dailyTask = new DailyTask();
             dailyTask.doDailyTask();
