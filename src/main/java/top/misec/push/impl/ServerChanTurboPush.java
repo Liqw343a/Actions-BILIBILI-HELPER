@@ -7,6 +7,10 @@ import top.misec.apiquery.ApiList;
 import top.misec.push.AbstractPush;
 import top.misec.push.model.PushMetaInfo;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+
 /**
  * Turbo版本server酱推送
  *
@@ -15,6 +19,8 @@ import top.misec.push.model.PushMetaInfo;
  */
 @Slf4j
 public class ServerChanTurboPush extends AbstractPush {
+
+    private static final String TITLE = "BILIBILI-HELPER任务简报";
 
     @Override
     protected String generatePushUrl(PushMetaInfo metaInfo) {
@@ -47,6 +53,14 @@ public class ServerChanTurboPush extends AbstractPush {
 
     @Override
     protected String generatePushBody(PushMetaInfo metaInfo, String content) {
-        return "title=BILIBILI-HELPER任务简报&desp=" + content;
+        try {
+            // Server酱以 x-www-form-urlencoded 解析参数，日志里的 & + # % 等字符必须编码，
+            // 否则会被当成参数分隔符，导致内容被截断甚至解析失败
+            return "title=" + URLEncoder.encode(TITLE, StandardCharsets.UTF_8.name())
+                    + "&desp=" + URLEncoder.encode(content, StandardCharsets.UTF_8.name());
+        } catch (UnsupportedEncodingException e) {
+            log.warn("推送内容编码失败，退回未编码格式", e);
+            return "title=" + TITLE + "&desp=" + content;
+        }
     }
 }

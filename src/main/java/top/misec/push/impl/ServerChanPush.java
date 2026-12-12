@@ -6,6 +6,10 @@ import top.misec.apiquery.ApiList;
 import top.misec.push.AbstractPush;
 import top.misec.push.model.PushMetaInfo;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+
 /**
  * server酱推送
  *
@@ -15,6 +19,8 @@ import top.misec.push.model.PushMetaInfo;
  */
 @Deprecated
 public class ServerChanPush extends AbstractPush {
+
+    private static final String TITLE = "BILIBILI-HELPER任务简报";
 
     @Override
     protected String generatePushUrl(PushMetaInfo metaInfo) {
@@ -38,6 +44,11 @@ public class ServerChanPush extends AbstractPush {
 
     @Override
     protected String generatePushBody(PushMetaInfo metaInfo, String content) {
-        return "text=BILIBILI-HELPER任务简报&desp=" + content;
+        try {
+            return "text=" + URLEncoder.encode(TITLE, StandardCharsets.UTF_8.name())
+                    + "&desp=" + URLEncoder.encode(content, StandardCharsets.UTF_8.name());
+        } catch (UnsupportedEncodingException e) {
+            return "text=" + TITLE + "&desp=" + content;
+        }
     }
 }
